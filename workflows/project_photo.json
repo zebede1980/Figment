@@ -1,0 +1,143 @@
+{
+ "id": "project_photo",
+ "label": "Project picture onto model",
+ "stage": "project",
+ "note": "",
+ "params": {
+  "model": null,
+  "photo": null,
+  "fov": 35.0,
+  "distance": 1.6,
+  "texture": 4096
+ },
+ "graph": {
+  "file": {
+   "class_type": "Load3DAdvanced",
+   "inputs": {
+    "model_file": "$model",
+    "viewport_state": {},
+    "width": 1024,
+    "height": 1024
+   }
+  },
+  "fn": {
+   "class_type": "Get3DComponents",
+   "inputs": {
+    "model_3d": [
+     "file",
+     0
+    ]
+   }
+  },
+  "PH": {
+   "class_type": "LoadImage",
+   "inputs": {
+    "image": "$photo"
+   }
+  },
+  "pc": {
+   "class_type": "CreateCameraInfo",
+   "inputs": {
+    "mode": "orbit",
+    "mode.yaw": 0.0,
+    "mode.pitch": 0.0,
+    "mode.distance": "$distance",
+    "target_x": 0.0,
+    "target_y": 0.0,
+    "target_z": 0.0,
+    "roll": 0.0,
+    "fov": "$fov",
+    "zoom": 1.0,
+    "camera_type": "perspective"
+   }
+  },
+  "pr": {
+   "class_type": "RenderMesh",
+   "inputs": {
+    "mesh": [
+     "fn",
+     0
+    ],
+    "mode": "auto",
+    "width": 1024,
+    "height": 1024,
+    "background": "#000000",
+    "camera_info": [
+     "pc",
+     0
+    ]
+   }
+  },
+  "align": {
+   "class_type": "PreviewImage",
+   "inputs": {
+    "images": [
+     "pr",
+     0
+    ]
+   }
+  },
+  "gm": {
+   "class_type": "GrowMask",
+   "inputs": {
+    "mask": [
+     "pr",
+     1
+    ],
+    "expand": -4,
+    "tapered_corners": true
+   }
+  },
+  "pb": {
+   "class_type": "BakeTextureFromViews",
+   "inputs": {
+    "mesh": [
+     "fn",
+     0
+    ],
+    "images": [
+     "PH",
+     0
+    ],
+    "resolution": "$texture",
+    "blend_exponent": 4.0,
+    "fill_unseen": false,
+    "camera_info": [
+     "pc",
+     0
+    ],
+    "mask": [
+     "gm",
+     0
+    ]
+   }
+  },
+  "projected": {
+   "class_type": "PreviewImage",
+   "inputs": {
+    "images": [
+     "pb",
+     0
+    ]
+   }
+  },
+  "ci": {
+   "class_type": "MaskToImage",
+   "inputs": {
+    "mask": [
+     "pb",
+     1
+    ]
+   }
+  },
+  "confidence": {
+   "class_type": "PreviewImage",
+   "inputs": {
+    "images": [
+     "ci",
+     0
+    ]
+   }
+  }
+ }
+}

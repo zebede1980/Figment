@@ -1,0 +1,69 @@
+{
+ "id": "sharpen_seedvr2",
+ "label": "Sharpen (SeedVR2)",
+ "stage": "sharpen",
+ "note": "",
+ "params": {
+  "source": null,
+  "resolution": 3072,
+  "swap": 0
+ },
+ "graph": {
+  "src": {
+   "class_type": "LoadImage",
+   "inputs": {
+    "image": "$source"
+   }
+  },
+  "dit": {
+   "class_type": "SeedVR2LoadDiTModel",
+   "inputs": {
+    "model": "seedvr2_ema_3b_fp16.safetensors",
+    "device": "cuda:0",
+    "blocks_to_swap": "$swap",
+    "offload_device": "cpu"
+   }
+  },
+  "vae": {
+   "class_type": "SeedVR2LoadVAEModel",
+   "inputs": {
+    "model": "ema_vae_fp16.safetensors",
+    "device": "cuda:0",
+    "encode_tiled": true,
+    "decode_tiled": true
+   }
+  },
+  "up": {
+   "class_type": "SeedVR2VideoUpscaler",
+   "inputs": {
+    "image": [
+     "src",
+     0
+    ],
+    "dit": [
+     "dit",
+     0
+    ],
+    "vae": [
+     "vae",
+     0
+    ],
+    "seed": 42,
+    "resolution": "$resolution",
+    "max_resolution": 0,
+    "batch_size": 1,
+    "uniform_batch_size": false,
+    "color_correction": "lab"
+   }
+  },
+  "out": {
+   "class_type": "PreviewImage",
+   "inputs": {
+    "images": [
+     "up",
+     0
+    ]
+   }
+  }
+ }
+}

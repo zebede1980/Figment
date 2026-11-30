@@ -1,0 +1,18 @@
+name: figment
+services:
+  figment:
+    build: .
+    image: figment
+    container_name: figment
+    restart: unless-stopped
+    # thickening a 200 mm print peaks at about 3.2 GB
+    mem_limit: 6g
+    ports:
+      # this PC only; see compose.override.example.yaml to use a reverse proxy
+      - "127.0.0.1:8765:8765"
+    environment:
+      COMFYUI_URL: http://host.docker.internal:8188
+    volumes:
+      - ./data:/data
+      # edit or add workflow files without rebuilding; restart to pick them up
+      - ./workflows:/app/workflows:ro

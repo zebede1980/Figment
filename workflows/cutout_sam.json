@@ -1,0 +1,78 @@
+{
+ "id": "cutout_sam",
+ "label": "Pick (SAM 3)",
+ "stage": "cutout",
+ "note": "",
+ "params": {
+  "source": null,
+  "text": null,
+  "positive": null,
+  "negative": null,
+  "threshold": 0.5
+ },
+ "graph": {
+  "m": {
+   "class_type": "CheckpointLoaderSimple",
+   "inputs": {
+    "ckpt_name": "sam3.1_multiplex_fp16.safetensors"
+   }
+  },
+  "src": {
+   "class_type": "LoadImage",
+   "inputs": {
+    "image": "$source"
+   }
+  },
+  "txt": {
+   "class_type": "CLIPTextEncode",
+   "inputs": {
+    "clip": [
+     "m",
+     1
+    ],
+    "text": "$text"
+   },
+   "_if": "text"
+  },
+  "sam": {
+   "class_type": "SAM3_Detect",
+   "inputs": {
+    "model": [
+     "m",
+     0
+    ],
+    "image": [
+     "src",
+     0
+    ],
+    "threshold": "$threshold",
+    "refine_iterations": 2,
+    "individual_masks": false,
+    "conditioning": [
+     "txt",
+     0
+    ],
+    "positive_coords": "$positive",
+    "negative_coords": "$negative"
+   }
+  },
+  "mi": {
+   "class_type": "MaskToImage",
+   "inputs": {
+    "mask": [
+     "sam",
+     0
+    ]
+   }
+  },
+  "out": {
+   "class_type": "PreviewImage",
+   "inputs": {
+    "images": [
+     "mi",
+     0
+    ]
+   }
+  }
+ }
+}

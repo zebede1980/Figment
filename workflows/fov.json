@@ -1,0 +1,62 @@
+{
+ "id": "fov",
+ "label": "Camera estimate (MoGe 2)",
+ "stage": "fov",
+ "note": "",
+ "params": {
+  "source": null
+ },
+ "graph": {
+  "src": {
+   "class_type": "LoadImage",
+   "inputs": {
+    "image": "$source"
+   }
+  },
+  "mm": {
+   "class_type": "LoadMoGeModel",
+   "inputs": {
+    "model_name": "moge_2_vitl_normal_fp16.safetensors"
+   }
+  },
+  "mi": {
+   "class_type": "MoGeInference",
+   "inputs": {
+    "moge_model": [
+     "mm",
+     0
+    ],
+    "image": [
+     "src",
+     0
+    ],
+    "resolution_level": 9,
+    "fov_x_degrees": 0.0,
+    "batch_size": 4,
+    "force_projection": true,
+    "apply_mask": true,
+    "refine_steps": 3
+   }
+  },
+  "mf": {
+   "class_type": "MoGeGeometryToFOV",
+   "inputs": {
+    "moge_geometry": [
+     "mi",
+     0
+    ],
+    "axis": "horizontal",
+    "unit": "degrees"
+   }
+  },
+  "out": {
+   "class_type": "PreviewAny",
+   "inputs": {
+    "source": [
+     "mf",
+     0
+    ]
+   }
+  }
+ }
+}

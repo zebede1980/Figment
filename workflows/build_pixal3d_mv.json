@@ -1,0 +1,641 @@
+{
+ "id": "build_pixal3d_mv",
+ "label": "Pixal3D, multi-view",
+ "stage": "build_mv",
+ "note": "",
+ "params": {
+  "front": null,
+  "fov": 35.0,
+  "distance": 1.6,
+  "seed": 42,
+  "texture_seed": 43,
+  "resolution": 1024,
+  "faces": 200000,
+  "texture": 2048,
+  "left": null,
+  "back": null,
+  "right": null,
+  "photo": null
+ },
+ "graph": {
+  "cv": {
+   "class_type": "CLIPVisionLoader",
+   "inputs": {
+    "clip_name": "dino_v3_L_naf_fp32.safetensors"
+   }
+  },
+  "un": {
+   "class_type": "UNETLoader",
+   "inputs": {
+    "unet_name": "pixal3d_multiview_int8_convrot.safetensors",
+    "weight_dtype": "default"
+   }
+  },
+  "sv": {
+   "class_type": "VAELoader",
+   "inputs": {
+    "vae_name": "trellis_2_shape_vae_bf16.safetensors"
+   }
+  },
+  "tv": {
+   "class_type": "VAELoader",
+   "inputs": {
+    "vae_name": "trellis_2_texture_vae_bf16.safetensors"
+   }
+  },
+  "FL": {
+   "class_type": "LoadImage",
+   "inputs": {
+    "image": "$front"
+   }
+  },
+  "cond": {
+   "class_type": "Pixal3DMultiViewConditioning",
+   "inputs": {
+    "clip_vision_model": [
+     "cv",
+     0
+    ],
+    "fov": "$fov",
+    "left": [
+     "leftL",
+     0
+    ],
+    "back": [
+     "backL",
+     0
+    ],
+    "right": [
+     "rightL",
+     0
+    ],
+    "front": [
+     "FL",
+     0
+    ]
+   }
+  },
+  "leftL": {
+   "class_type": "LoadImage",
+   "inputs": {
+    "image": "$left"
+   },
+   "_if": "left"
+  },
+  "backL": {
+   "class_type": "LoadImage",
+   "inputs": {
+    "image": "$back"
+   },
+   "_if": "back"
+  },
+  "rightL": {
+   "class_type": "LoadImage",
+   "inputs": {
+    "image": "$right"
+   },
+   "_if": "right"
+  },
+  "co1": {
+   "class_type": "CFGOverride",
+   "inputs": {
+    "model": [
+     "un",
+     0
+    ],
+    "cfg": 1.0,
+    "start_percent": 0.667,
+    "end_percent": 1.0
+   }
+  },
+  "rc1": {
+   "class_type": "RescaleCFG",
+   "inputs": {
+    "model": [
+     "co1",
+     0
+    ],
+    "multiplier": 0.7
+   }
+  },
+  "ms1": {
+   "class_type": "ModelSamplingSD3",
+   "inputs": {
+    "model": [
+     "rc1",
+     0
+    ],
+    "shift": 5.0
+   }
+  },
+  "co2": {
+   "class_type": "CFGOverride",
+   "inputs": {
+    "model": [
+     "un",
+     0
+    ],
+    "cfg": 1.0,
+    "start_percent": 0.769,
+    "end_percent": 1.0
+   }
+  },
+  "rc2": {
+   "class_type": "RescaleCFG",
+   "inputs": {
+    "model": [
+     "co2",
+     0
+    ],
+    "multiplier": 0.5
+   }
+  },
+  "el": {
+   "class_type": "EmptyTrellis2LatentStructure",
+   "inputs": {
+    "batch_size": 1
+   }
+  },
+  "k1": {
+   "class_type": "KSampler",
+   "inputs": {
+    "model": [
+     "ms1",
+     0
+    ],
+    "positive": [
+     "cond",
+     0
+    ],
+    "negative": [
+     "cond",
+     1
+    ],
+    "latent_image": [
+     "el",
+     0
+    ],
+    "seed": "$seed",
+    "steps": 12,
+    "cfg": 7.5,
+    "sampler_name": "euler",
+    "scheduler": "normal",
+    "denoise": 1.0
+   }
+  },
+  "vs": {
+   "class_type": "VaeDecodeStructureTrellis2",
+   "inputs": {
+    "samples": [
+     "k1",
+     0
+    ],
+    "vae": [
+     "sv",
+     0
+    ],
+    "resolution": "32"
+   }
+  },
+  "ss": {
+   "class_type": "Trellis2ShapeStage",
+   "inputs": {
+    "positive": [
+     "cond",
+     0
+    ],
+    "negative": [
+     "cond",
+     1
+    ],
+    "voxel": [
+     "vs",
+     0
+    ]
+   }
+  },
+  "k2": {
+   "class_type": "KSampler",
+   "inputs": {
+    "model": [
+     "rc2",
+     0
+    ],
+    "positive": [
+     "ss",
+     0
+    ],
+    "negative": [
+     "ss",
+     1
+    ],
+    "latent_image": [
+     "ss",
+     2
+    ],
+    "seed": "$seed",
+    "steps": 20,
+    "cfg": 7.5,
+    "sampler_name": "euler",
+    "scheduler": "normal",
+    "denoise": 1.0
+   }
+  },
+  "us": {
+   "class_type": "Trellis2UpsampleStage",
+   "inputs": {
+    "positive": [
+     "ss",
+     0
+    ],
+    "negative": [
+     "ss",
+     1
+    ],
+    "shape_latent": [
+     "k2",
+     0
+    ],
+    "vae": [
+     "sv",
+     0
+    ],
+    "target_resolution": "$resolution"
+   }
+  },
+  "k3": {
+   "class_type": "KSampler",
+   "inputs": {
+    "model": [
+     "rc2",
+     0
+    ],
+    "positive": [
+     "us",
+     0
+    ],
+    "negative": [
+     "us",
+     1
+    ],
+    "latent_image": [
+     "us",
+     2
+    ],
+    "seed": "$seed",
+    "steps": 12,
+    "cfg": 7.5,
+    "sampler_name": "euler",
+    "scheduler": "simple",
+    "denoise": 1.0
+   }
+  },
+  "ds": {
+   "class_type": "VaeDecodeShapeTrellis",
+   "inputs": {
+    "samples": [
+     "k3",
+     0
+    ],
+    "vae": [
+     "sv",
+     0
+    ]
+   }
+  },
+  "ts": {
+   "class_type": "Trellis2TextureStage",
+   "inputs": {
+    "positive": [
+     "us",
+     0
+    ],
+    "negative": [
+     "us",
+     1
+    ],
+    "shape_latent": [
+     "k3",
+     0
+    ]
+   }
+  },
+  "k4": {
+   "class_type": "KSampler",
+   "inputs": {
+    "model": [
+     "un",
+     0
+    ],
+    "positive": [
+     "ts",
+     0
+    ],
+    "negative": [
+     "ts",
+     1
+    ],
+    "latent_image": [
+     "ts",
+     2
+    ],
+    "seed": "$texture_seed",
+    "steps": 12,
+    "cfg": 1.0,
+    "sampler_name": "euler",
+    "scheduler": "normal",
+    "denoise": 1.0
+   }
+  },
+  "dt": {
+   "class_type": "VaeDecodeTextureTrellis",
+   "inputs": {
+    "samples": [
+     "k4",
+     0
+    ],
+    "vae": [
+     "tv",
+     0
+    ],
+    "shape_subdivides": [
+     "ds",
+     1
+    ]
+   }
+  },
+  "gi": {
+   "class_type": "GetMeshInfo",
+   "inputs": {
+    "mesh": [
+     "ds",
+     0
+    ]
+   }
+  },
+  "rm": {
+   "class_type": "RemeshMesh",
+   "inputs": {
+    "mesh": [
+     "gi",
+     0
+    ],
+    "resolution": 768,
+    "sign_mode": "solid",
+    "sign_mode.fill": 20.0,
+    "sign_mode.qef": false,
+    "band": 1.0,
+    "project_back": 0.0,
+    "fix_poles": false,
+    "smooth_iters": 20,
+    "drop_small_components": 0.01,
+    "precluster_max_verts": 20000000
+   }
+  },
+  "dm": {
+   "class_type": "DecimateMesh",
+   "inputs": {
+    "mesh": [
+     "rm",
+     0
+    ],
+    "target_face_count": "$faces",
+    "placement_mode": "midpoint"
+   }
+  },
+  "sn": {
+   "class_type": "MeshSmoothNormals",
+   "inputs": {
+    "mesh": [
+     "dm",
+     0
+    ],
+    "crease_angle": 180.0
+   }
+  },
+  "uw": {
+   "class_type": "UnwrapMesh",
+   "inputs": {
+    "mesh": [
+     "sn",
+     0
+    ],
+    "segmenter": "pec",
+    "resolution": "$texture",
+    "padding": 1,
+    "weld_distance": 0.0002
+   }
+  },
+  "bt": {
+   "class_type": "BakeTextureFromVoxel",
+   "inputs": {
+    "mesh": [
+     "uw",
+     0
+    ],
+    "voxel_colors": [
+     "dt",
+     0
+    ],
+    "texture_size": "$texture",
+    "reference_mesh": [
+     "ds",
+     0
+    ]
+   }
+  },
+  "bn": {
+   "class_type": "BakeNormalMapFromMesh",
+   "inputs": {
+    "low_poly": [
+     "uw",
+     0
+    ],
+    "high_poly": [
+     "rm",
+     0
+    ],
+    "resolution": 2048,
+    "cage_distance": 0.05,
+    "ignore_backfaces": true
+   }
+  },
+  "ba": {
+   "class_type": "BakeAmbientOcclusion",
+   "inputs": {
+    "low_poly": [
+     "uw",
+     0
+    ],
+    "high_poly": [
+     "rm",
+     0
+    ],
+    "resolution": 1024,
+    "samples": 64,
+    "max_distance": 0.71,
+    "strength": 1.0,
+    "bias": 0.01
+   }
+  },
+  "at": {
+   "class_type": "ApplyTextureToMesh",
+   "inputs": {
+    "mesh": [
+     "uw",
+     0
+    ],
+    "base_color": [
+     "bt",
+     0
+    ],
+    "metallic": [
+     "bt",
+     1
+    ],
+    "roughness": [
+     "bt",
+     2
+    ],
+    "occlusion": [
+     "ba",
+     0
+    ],
+    "normal_map": [
+     "bn",
+     0
+    ]
+   }
+  },
+  "fn": {
+   "class_type": "MeshSmoothNormals",
+   "inputs": {
+    "mesh": [
+     "at",
+     0
+    ],
+    "crease_angle": 180.0
+   }
+  },
+  "glb": {
+   "class_type": "SaveGLB",
+   "inputs": {
+    "mesh": [
+     "fn",
+     0
+    ],
+    "filename_prefix": "figment/model"
+   }
+  },
+  "pc": {
+   "class_type": "CreateCameraInfo",
+   "inputs": {
+    "mode": "orbit",
+    "mode.yaw": 0.0,
+    "mode.pitch": 0.0,
+    "mode.distance": "$distance",
+    "target_x": 0.0,
+    "target_y": 0.0,
+    "target_z": 0.0,
+    "roll": 0.0,
+    "fov": "$fov",
+    "zoom": 1.0,
+    "camera_type": "perspective"
+   }
+  },
+  "pr": {
+   "class_type": "RenderMesh",
+   "inputs": {
+    "mesh": [
+     "fn",
+     0
+    ],
+    "mode": "auto",
+    "width": 1024,
+    "height": 1024,
+    "background": "#000000",
+    "camera_info": [
+     "pc",
+     0
+    ]
+   }
+  },
+  "align": {
+   "class_type": "PreviewImage",
+   "inputs": {
+    "images": [
+     "pr",
+     0
+    ]
+   }
+  },
+  "gm": {
+   "class_type": "GrowMask",
+   "inputs": {
+    "mask": [
+     "pr",
+     1
+    ],
+    "expand": -4,
+    "tapered_corners": true
+   }
+  },
+  "pb": {
+   "class_type": "BakeTextureFromViews",
+   "inputs": {
+    "mesh": [
+     "fn",
+     0
+    ],
+    "images": [
+     "PH",
+     0
+    ],
+    "resolution": "$texture",
+    "blend_exponent": 4.0,
+    "fill_unseen": false,
+    "camera_info": [
+     "pc",
+     0
+    ],
+    "mask": [
+     "gm",
+     0
+    ]
+   }
+  },
+  "projected": {
+   "class_type": "PreviewImage",
+   "inputs": {
+    "images": [
+     "pb",
+     0
+    ]
+   }
+  },
+  "ci": {
+   "class_type": "MaskToImage",
+   "inputs": {
+    "mask": [
+     "pb",
+     1
+    ]
+   }
+  },
+  "confidence": {
+   "class_type": "PreviewImage",
+   "inputs": {
+    "images": [
+     "ci",
+     0
+    ]
+   }
+  },
+  "PH": {
+   "class_type": "LoadImage",
+   "inputs": {
+    "image": "$photo"
+   }
+  }
+ }
+}

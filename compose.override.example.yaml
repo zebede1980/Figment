@@ -1,0 +1,13 @@
+# To serve Figment through a reverse proxy, copy this to compose.override.yaml and change the names.
+# Docker Compose merges that file into compose.yaml automatically.
+services:
+  figment:
+    environment:
+      FIGMENT_HOSTS: figment.example.com
+      # take the visitor's address (for the failed-login limit) and https from the proxy
+      FIGMENT_TRUST_PROXY: "true"
+    networks: [proxy]
+
+networks:
+  proxy:
+    external: true

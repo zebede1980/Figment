@@ -1,0 +1,7 @@
+data/
+compose.override.yaml
+.claude/
+.env
+.venv/
+__pycache__/
+.pytest_cache/

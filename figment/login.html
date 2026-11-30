@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign in · Figment</title>
+<link rel="icon" href="data:,">
+<style>
+:root { --bg: #17191c; --panel: #1f2226; --line: #363b42; --text: #e9e7e2; --dim: #a3a7ad; --accent: #e2a34b; --on-accent: #1d1508; --bad: #f0857a; color-scheme: dark; }
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 16px; background: var(--bg); color: var(--text); font: 16px/1.5 "Segoe UI", system-ui, sans-serif; }
+main { width: 100%; max-width: 360px; padding: 32px 28px; background: var(--panel); border: 1px solid var(--line); border-top: 3px solid var(--accent); border-radius: 12px; }
+h1 { margin: 0; font-size: 26px; color: var(--accent); }
+.sub { margin: 0 0 20px; color: var(--dim); }
+form { display: grid; gap: 14px; }
+label { display: grid; gap: 5px; font-size: 14px; color: var(--dim); }
+input { width: 100%; padding: 10px 12px; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; }
+button { padding: 11px; font: inherit; font-weight: 600; border: 0; border-radius: 8px; background: var(--accent); color: var(--on-accent); cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.error { margin: 0; color: var(--bad); font-size: 14px; overflow-wrap: anywhere; }
+.error:empty { display: none; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Figment</h1>
+  <p class="sub">Sign in to continue</p>
+  <form method="post" action="/login">
+    <input type="hidden" name="next" value="{{next}}">
+    <label>Username <input name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus></label>
+    <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
+    <p class="error" role="alert">{{error}}</p>
+    <button>Sign in</button>
+  </form>
+</main>
+</body>
+</html>

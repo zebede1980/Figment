@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Figment</title>
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="data:,">
+<script type="importmap">{"imports": {"three": "/vendor/three/three.module.js", "three/addons/": "/vendor/three/jsm/"}}</script>
+</head>
+<body>
+<header>
+  <strong>Figment</strong>
+  <select id="project" aria-label="Project"></select>
+  <button id="newProject" class="quiet">New project</button>
+  <span id="status" role="status"></span>
+  <button id="account" class="quiet">Account</button>
+</header>
+
+<main>
+  <aside id="library">
+    <label class="drop" id="drop">Drop pictures here, or click to choose
+      <input type="file" id="file" accept="image/*" multiple>
+    </label>
+    <div id="assets"></div>
+  </aside>
+
+  <section id="stage">
+    <div id="viewport">
+      <p id="empty">Describe something on the right, or add a picture on the left.</p>
+      <div id="canvasWrap" hidden><canvas id="picture"></canvas><canvas id="overlay"></canvas></div>
+      <div id="three" hidden></div>
+    </div>
+    <div id="caption">
+      <span id="info"></span>
+      <span class="spacer"></span>
+      <span id="threeTools" hidden>
+        <button class="quiet" id="wire">Wireframe</button>
+        <button class="quiet" id="clay">Clay</button>
+        <button class="quiet" id="spin">Spin</button>
+      </span>
+      <a id="download" hidden>Download</a>
+    </div>
+    <div id="jobs"></div>
+  </section>
+
+  <aside id="tools">
+    <nav id="tabs" role="tablist"></nav>
+
+    <form data-tab="Create" data-op="generate">
+      <label>Describe the character or object
+        <textarea name="prompt" rows="6" placeholder="A stocky sky-courier with copper hair, brass goggles, a quilted teal jacket..."></textarea></label>
+      <label>Model <select name="workflow" data-stage="generate"></select></label>
+      <p class="note" data-note="workflow"></p>
+      <div class="row">
+        <label>Background <select name="background"><option value="transparent">Transparent</option><option value="plain">Plain</option><option value="any">As described</option></select></label>
+        <label>Shape <select name="size"><option value="1024x1344">Portrait</option><option value="1024x1024">Square</option><option value="1344x1024">Landscape</option></select></label>
+        <label>How many <select name="count"><option>1</option><option>2</option><option>3</option><option>4</option></select></label>
+      </div>
+      <label class="check"><input type="checkbox" name="full_body" checked> Full figure in an A-pose (turn off for objects)</label>
+      <label>Seed <input name="seed" inputmode="numeric" placeholder="random"></label>
+      <button>Create picture</button>
+    </form>
+
+    <form data-tab="Edit" data-op="edit">
+      <p class="need" data-needs="image">Select a picture on the left.</p>
+      <label>What should change?
+        <textarea name="prompt" rows="4" placeholder="Change the jacket to mustard yellow"></textarea></label>
+      <label class="check"><input type="checkbox" name="useMask"> Only change the area I paint</label>
+      <div class="row masktools" hidden>
+        <label>Brush <input type="range" name="brush" min="8" max="200" value="60"></label>
+        <button type="button" class="quiet" id="erase">Erase</button>
+        <button type="button" class="quiet" id="clearMask">Clear</button>
+      </div>
+      <p class="note masktools" hidden>Describe what should appear in the painted area, not the instruction: "a round brass lantern".</p>
+      <label>Seed <input name="seed" inputmode="numeric" placeholder="random"></label>
+      <button>Apply edit</button>
+    </form>
+
+    <form data-tab="Cut out" data-op="cutout">
+      <p class="need" data-needs="image">Select a picture on the left.</p>
+      <label>Which one? (optional)
+        <input name="text" placeholder="robot chef"></label>
+      <p class="note">Leave empty for the main subject. Words always find something, even if it is not there, so check the result. Or click the picture: click adds a point, Shift+click marks something to leave out.</p>
+      <button type="button" class="quiet" id="clearPoints">Clear points</button>
+      <button>Cut out</button>
+      <hr>
+      <p class="note">If parts are hidden or cropped, this redraws the whole thing. The hidden parts are invented.</p>
+      <label>Extra direction (optional) <input name="completePrompt" placeholder="metal legs, no shoes"></label>
+      <button type="button" id="complete" class="second">Complete hidden parts</button>
+    </form>
+
+    <form data-tab="Views" data-op="views">
+      <p class="need" data-needs="image">Select the front picture on the left.</p>
+      <p class="note">Draws the sides and back so the 3D step does not have to guess. Check them: accessories and held props sometimes move or switch sides. Redo any that are wrong, or leave them out.</p>
+      <div class="row">
+        <label class="check"><input type="checkbox" name="v_left" checked> Left</label>
+        <label class="check"><input type="checkbox" name="v_back" checked> Back</label>
+        <label class="check"><input type="checkbox" name="v_right" checked> Right</label>
+      </div>
+      <label>Extra direction (optional) <input name="prompt" placeholder="no bag on this side"></label>
+      <label>Seed <input name="seed" inputmode="numeric" placeholder="random"></label>
+      <button>Draw views</button>
+    </form>
+
+    <form data-tab="Build 3D" data-op="build">
+      <p class="need" data-needs="front">Choose a front picture.</p>
+      <p class="note">Try one picture first. Views help when the sides come out wrong, but only if they agree with each other: a prop that moves between views comes out doubled.</p>
+      <button type="button" class="quiet" id="useViews" hidden>Use the drawn views</button>
+      <button type="button" class="quiet" id="clearSlots" hidden>Start again with the selected picture</button>
+      <div id="slots"></div>
+      <div class="row">
+        <label>Detail <select name="resolution"><option value="1024">1024 (faster)</option><option value="1536">1536</option></select></label>
+        <label>Texture <select name="texture"><option>2048</option><option>1024</option><option>4096</option></select></label>
+      </div>
+      <div class="row">
+        <label>Triangles <select name="faces"><option value="200000">200k</option><option value="20000">20k</option><option value="50000">50k</option><option value="500000">500k</option></select></label>
+        <label>Versions <select name="count"><option>1</option><option>2</option><option>3</option><option>4</option></select></label>
+      </div>
+      <label class="check"><input type="checkbox" name="match_colours" checked> Match colours to the picture</label>
+      <label>Seed <input name="seed" inputmode="numeric" placeholder="random"></label>
+      <button>Build 3D model</button>
+    </form>
+
+    <form data-tab="Upscale" data-op="upscale">
+      <p class="need" data-needs="model">Select a 3D model on the left.</p>
+      <p class="note">Makes a new model and keeps the old one.</p>
+      <label class="check"><input type="checkbox" name="sharpen" checked> Sharpen the surface</label>
+      <p class="note">Redraws the source picture three times larger and projects it on. Sharper face, hair and cloth where the picture can see. Takes about a minute and nearly all the graphics memory. Adds nothing to prints.</p>
+      <label>Rebuild the shape <select name="rebuild"><option value="">No, keep this exact shape</option><option value="1536">At 1536 detail (about 1 min)</option><option value="2048">At 2048 detail (about 2 min)</option></select></label>
+      <p class="note">Adds real shape detail, so it helps prints too. Same character from the same seed, but small shapes such as hair will shift.</p>
+      <label>Triangles when rebuilding <select name="faces"><option value="700000">700k</option><option value="300000">300k</option><option value="1000000">1 million</option></select></label>
+      <button>Upscale</button>
+    </form>
+
+    <form data-tab="Print" data-op="print">
+      <p class="need" data-needs="model">Select a 3D model on the left.</p>
+      <p class="note">Makes an STL in real millimetres, standing upright. Painted detail does not print: the Clay button shows what will.</p>
+      <div class="row">
+        <label>Height (mm) <input name="height_mm" type="number" min="10" max="500" value="100"></label>
+        <label>Printer <select name="min_mm"><option value="0.8">Resin (0.8 mm)</option><option value="1.2">Filament (1.2 mm)</option></select></label>
+      </div>
+      <p class="note">The figure next to the printer is the thinnest part to allow. It is a rule of thumb; check with whoever owns the printer.</p>
+      <label class="check"><input type="checkbox" name="base" checked> Add a round base (3 mm)</label>
+      <label class="check"><input type="checkbox" name="thicken"> Thicken thin parts</label>
+      <label class="check"><input type="checkbox" name="fill"> Fill hollow shells</label>
+      <label>Treat openings as closed up to (mm) <input name="bridge_mm" type="number" min="0" max="100" value="10"></label>
+      <p class="note">Added material shows in orange. Thickening can fuse details that sit close together, such as fingers or hair.</p>
+      <button>Prepare for printing</button>
+      <button type="button" class="second" id="sturdier">Redraw the picture sturdier</button>
+      <p class="note">Redraws the source picture with chunkier limbs and no flimsy props. Check it, then build it in 3D again.</p>
+      <div id="printReport"></div>
+    </form>
+
+    <form data-tab="Lighting" id="lighting">
+      <p class="need" data-needs="model">Select a 3D model on the left.</p>
+      <label class="check"><input type="checkbox" name="on"> Use this lighting</label>
+      <label>Preset <select name="preset"></select></label>
+      <fieldset>
+        <legend>Light</legend>
+        <p class="note">Drag the glowing ball around the model, or use the sliders. Drag past the edge to send it round the back.</p>
+        <label>Around <input type="range" name="azimuth" min="-180" max="180"></label>
+        <label>Height <input type="range" name="elevation" min="-85" max="85"></label>
+        <label>Distance <input type="range" name="distance" min="0.6" max="3" step="0.05"></label>
+        <label>Brightness <input type="range" name="brightness" min="0" max="8" step="0.1"></label>
+        <label class="inline">Colour <input type="color" name="colour"></label>
+      </fieldset>
+      <fieldset>
+        <legend>Movement</legend>
+        <label class="check"><input type="checkbox" name="orbit"> Orbit the light slowly</label>
+        <label>Speed <input type="range" name="speed" min="-60" max="60"></label>
+      </fieldset>
+      <fieldset>
+        <legend>Scene</legend>
+        <label>Rim light <input type="range" name="rim" min="0" max="6" step="0.1"></label>
+        <label>Ambient <input type="range" name="ambient" min="0" max="1.5" step="0.05"></label>
+        <label>Exposure <input type="range" name="exposure" min="0.3" max="2.5" step="0.05"></label>
+        <label>Shadow softness <input type="range" name="softness" min="0" max="12" step="0.5"></label>
+        <label class="inline">Backdrop <input type="color" name="backdrop"></label>
+        <label class="check"><input type="checkbox" name="shadows"> Shadows and floor</label>
+        <label class="check"><input type="checkbox" name="marker"> Show the light</label>
+      </fieldset>
+      <button type="button" class="quiet" id="lightReset">Reset</button>
+    </form>
+  </aside>
+</main>
+<dialog id="accountBox" aria-labelledby="who">
+  <p id="who"></p>
+  <form id="passwordForm">
+    <label>Current password <input name="current" type="password" autocomplete="current-password" required></label>
+    <label>New password <input name="new" type="password" autocomplete="new-password" minlength="8" required></label>
+    <label>New password again <input name="again" type="password" autocomplete="new-password" minlength="8" required></label>
+    <p id="accountNote" role="status"></p>
+    <button>Change password</button>
+  </form>
+  <div class="row"><button type="button" class="second" id="signOut">Sign out</button><button type="button" class="quiet" id="accountClose">Close</button></div>
+</dialog>
+<script type="module" src="app.js"></script>
+</body>
+</html>
