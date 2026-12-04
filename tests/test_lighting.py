@@ -175,3 +175,25 @@ def test_old_models_are_sharpened_without_lighting_removal(pipe):
     assert p.store.asset(pid, job.assets[0])["info"]["lighting_removed"] == 0
     assert "NT" not in p.comfy.graphs[-2]
 
+
+@pytest.mark.parametrize("level,flow", [("gentle", "detail_moss"), ("strong", "detail_moss"), ("reimagine", "edit_qwen")])
+def test_add_detail_uses_the_generating_prompt(pipe, level, flow):
+    p, pid, src = pipe
+    gen = p.store.add(pid, "image", png(Image.new("RGB", (1024, 1344), (5, 5, 5))), ".png", "generate", prompt="a brass owl")
+    edit = p.store.add(pid, "image", png(Image.new("RGB", (1024, 1344), (5, 5, 5))), ".png", "edit", gen["id"], prompt="make it blue")
+    p.comfy.run = lambda graph, job, label: _picture(p.comfy, graph)
+    job = Job()
+    asyncio.run(p.detail(job, pid, {"source": edit["id"], "level": level, "prompt": "the feathers"}))
+    g = p.comfy.graphs[-1]
+    assert ("ks" in g and "big" in g) == (flow == "detail_moss")
+    if flow == "detail_moss":
+        assert g["big"]["inputs"]["width"] == 1536 and g["big"]["inputs"]["height"] == 2016
+        assert g["pos"]["inputs"]["text"].startswith("a brass owl") and "feathers" in g["pos"]["inputs"]["text"]
+        assert g["ks"]["inputs"]["denoise"] == {"gentle": 0.3, "strong": 0.45}[level]
+    a = p.store.asset(pid, job.assets[0])
+    assert a["op"] == "detail" and a["parent"] == edit["id"] and a["info"]["level"] == level
+
+
+async def _picture(comfy, graph):
+    comfy.graphs.append(graph)
+    return {"out": [png(Image.new("RGB", (1536, 2016), (5, 5, 5)))]}

@@ -181,7 +181,7 @@ class Point(BaseModel):
 
 
 class Run(BaseModel):
-    op: Literal["generate", "edit", "inpaint", "cutout", "complete", "views", "build", "print", "upscale"]
+    op: Literal["generate", "edit", "inpaint", "cutout", "complete", "views", "build", "print", "upscale", "detail"]
     workflow: str | None = None
     source: str | None = asset_id()
     prompt: str = Field("", max_length=6000)
@@ -204,6 +204,7 @@ class Run(BaseModel):
     texture: Literal[1024, 2048, 4096] = 2048
     match_colours: bool = True
     delight: Literal[0, 0.5, 1] = 1
+    level: Literal["gentle", "strong", "reimagine"] = "gentle"
     height_mm: float = Field(100, ge=10, le=500)
     min_mm: float = Field(0.8, ge=0.2, le=5)
     base: bool = True

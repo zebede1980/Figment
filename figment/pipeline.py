@@ -26,6 +26,12 @@ VIEW_TEXT = {
 MV_FOV = 20.0
 MIN_IOU = 0.85
 BLACK = (0, 0, 0, 255)
+# MOSS repaints the enlarged picture this much: enough for new fine detail, little enough to keep the design.
+DETAIL_STRENGTH = {"gentle": 0.3, "strong": 0.45}
+DETAIL_WORDS = "Highly detailed, intricate fine textures, crisp detailed face."
+REIMAGINE = ("Refine this exact image with much finer detail: crisp, expressive facial features and eyes, visible fabric weave, "
+             "stitching and seams, leather grain, fur strands, wood grain and metal wear. Keep exactly the same design, colours, "
+             "pose, proportions, framing and background.")
 
 
 def pick_seed(p) -> int:
@@ -38,7 +44,8 @@ class Pipeline:
 
     async def run(self, job):
         ops = {"generate": self.generate, "edit": self.edit, "inpaint": self.inpaint, "cutout": self.cutout,
-               "complete": self.complete, "views": self.views, "build": self.build, "print": self.print, "upscale": self.upscale}
+               "complete": self.complete, "views": self.views, "build": self.build, "print": self.print, "upscale": self.upscale,
+               "detail": self.detail}
         await ops[job.op](job, job.project, job.params)
 
     def flow(self, wid: str, stage: str | None = None) -> dict:
@@ -150,6 +157,33 @@ class Pipeline:
         img = images.tidy(await self.image_op(job, "reframe_qwen", "Redrawing complete figure", seed=seed,
                                               prompt=f"{COMPLETE} {extra}".strip(), source=await self.upload(src)))
         self.keep(job, pid, await self.auto_cut(job, img), "complete", p["source"], prompt=extra, seed=seed)
+
+    def description(self, pid, aid) -> str:
+        """The prompt the picture was generated from, if any. Edit prompts are instructions, not descriptions."""
+        while aid:
+            a = self.store.asset(pid, aid)
+            if a["op"] == "generate":
+                return a["info"].get("prompt", "")
+            aid = a["parent"]
+        return ""
+
+    async def detail(self, job, pid, p):
+        src = self.load(pid, p["source"])
+        flat, level, focus, seed = images.flatten(src), p.get("level", "gentle"), p.get("prompt", "").strip(), pick_seed(p)
+        if level == "reimagine":
+            text = REIMAGINE + (f" Put the most detail into {focus}." if focus else "")
+            img = await self.image_op(job, "edit_qwen", "Adding detail", prompt=text, seed=seed, source=await self.upload(flat))
+        else:
+            # 1.5 times larger, but no more than MOSS handles well; a picture already that big is only refined
+            s = max(1.0, min(1.5, 2048 / max(flat.size), (3.2e6 / (flat.width * flat.height)) ** 0.5))
+            w, h = round(flat.width * s / 16) * 16, round(flat.height * s / 16) * 16
+            text = " ".join(filter(None, [self.description(pid, p["source"]), DETAIL_WORDS, f"Especially detailed {focus}." if focus else ""]))
+            img = await self.image_op(job, "detail_moss", "Adding detail", prompt=text, seed=seed, width=w, height=h,
+                                      denoise=DETAIL_STRENGTH[level], source=await self.upload(flat))
+        img = images.tidy(img)
+        if images.has_cutout(src):
+            img = await self.auto_cut(job, img)
+        self.keep(job, pid, img, "detail", p["source"], level=level, prompt=focus, seed=seed)
 
     async def views(self, job, pid, p):
         name = await self.upload(images.flatten(self.load(pid, p["source"])))

@@ -56,7 +56,7 @@ async function refresh() {
   drawSlots();
 }
 
-const NAMES = { upload: 'Added', generate: 'Created', edit: 'Edited', inpaint: 'Inpainted', cutout: 'Cut out', complete: 'Completed', view: 'View', build: '3D model', print: 'Print file', upscale: 'Upscaled' };
+const NAMES = { upload: 'Added', generate: 'Created', edit: 'Edited', inpaint: 'Inpainted', cutout: 'Cut out', complete: 'Completed', view: 'View', build: '3D model', print: 'Print file', upscale: 'Upscaled', detail: 'Detailed' };
 const cap = s => s[0].toUpperCase() + s.slice(1);
 const kindName = a => a.op === 'view' ? cap(a.info.view) + ' view' : a.op === 'upload' && a.info.name ? a.info.name.replace(/\.[^.]+$/, '').slice(0, 28) : NAMES[a.op] || a.op;
 const label = a => state.names.get(a.id) || kindName(a);
@@ -149,6 +149,7 @@ function describe(a) {
   if (a.op === 'view' && byId(a.parent)) bits.push('of ' + label(byId(a.parent)));
   if (a.kind === 'print') return [...bits, `${i.height_mm} mm tall${i.base ? ' plus base' : ''}`, i.filled && 'filled', i.thickened && 'thickened', i.weak ? `${i.weak} weak parts` : i.weak === 0 ? 'nothing weak' : 'not checked'].filter(Boolean).join(' · ');
   if (a.kind === 'image') bits.push(`${i.width} x ${i.height}`, i.cutout ? 'transparent' : 'has background');
+  if (a.op === 'detail') bits.push(i.level);
   else {
     bits.push(`${i.resolution} detail`, i.views?.length ? `views: front, ${i.views.join(', ')}` : 'one picture');
     if (i.sharpened) bits.push('sharpened');
@@ -349,6 +350,11 @@ async function submit(body) {
 }
 const guard = fn => async (...a) => { try { await fn(...a); } catch (e) { say(e.message, true); } };
 for (const f of Object.values(forms)) if (f.dataset.op) f.addEventListener('submit', guard(async e => { e.preventDefault(); await submit(readForm(f)); }));
+$('#detail').onclick = guard(async () => {
+  if (state.current?.kind !== 'image') throw new Error('Select a picture on the left first.');
+  const f = forms.Edit;
+  await submit({ op: 'detail', source: state.current.id, level: f.level.value, prompt: f.focus.value.trim() });
+});
 $('#complete').onclick = guard(async () => {
   if (state.current?.kind !== 'image') throw new Error('Select a picture on the left first.');
   await submit({ op: 'complete', source: state.current.id, prompt: forms['Cut out'].completePrompt.value });

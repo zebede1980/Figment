@@ -75,6 +75,14 @@
       <p class="note masktools" hidden>Describe what should appear in the painted area, not the instruction: "a round brass lantern".</p>
       <label>Seed <input name="seed" inputmode="numeric" placeholder="random"></label>
       <button>Apply edit</button>
+      <hr>
+      <p class="note">Add detail redraws the picture larger with finer detail, so the model built from it is sharper too.</p>
+      <label>How much <select name="level">
+        <option value="gentle">Gentle: same picture, crisper</option>
+        <option value="strong">Strong: more detail, small parts may change</option>
+        <option value="reimagine">Reimagine: most detail, the style may change</option></select></label>
+      <label>Most detail on (optional) <input name="focus" placeholder="the face and the cloak fabric"></label>
+      <button type="button" id="detail" class="second">Add detail</button>
     </form>
 
     <form data-tab="Cut out" data-op="cutout">
