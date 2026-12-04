@@ -118,6 +118,8 @@
         <label>Versions <select name="count"><option>1</option><option>2</option><option>3</option><option>4</option></select></label>
       </div>
       <label class="check"><input type="checkbox" name="match_colours" checked> Match colours to the picture</label>
+      <label>Painted light and shadow <select name="delight"><option value="1">Remove</option><option value="0.5">Remove half</option><option value="0">Keep</option></select></label>
+      <p class="note">The viewer lights the model itself, so shadows painted into the picture would show twice. Removing keeps the picture's detail.</p>
       <label>Seed <input name="seed" inputmode="numeric" placeholder="random"></label>
       <button>Build 3D model</button>
     </form>
@@ -129,6 +131,8 @@
       <p class="note">Redraws the source picture three times larger and projects it on. Sharper face, hair and cloth where the picture can see. Takes about a minute and nearly all the graphics memory. Adds nothing to prints.</p>
       <label>Rebuild the shape <select name="rebuild"><option value="">No, keep this exact shape</option><option value="1536">At 1536 detail (about 1 min)</option><option value="2048">At 2048 detail (about 2 min)</option></select></label>
       <p class="note">Adds real shape detail, so it helps prints too. Same character from the same seed, but small shapes such as hair will shift.</p>
+      <label>Painted light and shadow <select name="delight"><option value="1">Remove</option><option value="0.5">Remove half</option><option value="0">Keep</option></select></label>
+      <p class="note">Models built before December 2026 keep theirs unless rebuilt.</p>
       <label>Triangles when rebuilding <select name="faces"><option value="700000">700k</option><option value="300000">300k</option><option value="1000000">1 million</option></select></label>
       <button>Upscale</button>
     </form>

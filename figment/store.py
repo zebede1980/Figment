@@ -72,5 +72,12 @@ class Store:
         f = self._dir(pid) / f"{aid}.extra.json"
         return json.loads(f.read_text(encoding="utf8")) if f.exists() else None
 
+    def side_file(self, pid: str, aid: str, name: str) -> Path:
+        """A file kept next to an asset, such as a model's own texture."""
+        self.asset(pid, aid)
+        if not re.fullmatch(r"[a-z]+\.[a-z]+", name):
+            raise ValueError(name)
+        return self._dir(pid) / f"{aid}.{name}"
+
     def path(self, pid: str, aid: str) -> Path:
         return self._dir(pid) / self.asset(pid, aid)["file"]

@@ -203,6 +203,7 @@ class Run(BaseModel):
     faces: int = Field(200000, ge=2000, le=1000000)
     texture: Literal[1024, 2048, 4096] = 2048
     match_colours: bool = True
+    delight: Literal[0, 0.5, 1] = 1
     height_mm: float = Field(100, ge=10, le=500)
     min_mm: float = Field(0.8, ge=0.2, le=5)
     base: bool = True

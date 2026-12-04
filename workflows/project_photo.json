@@ -2,13 +2,14 @@
  "id": "project_photo",
  "label": "Project picture onto model",
  "stage": "project",
- "note": "",
+ "note": "Without a photo it only renders: the model (or the native texture, if given) from the picture's camera.",
  "params": {
   "model": null,
   "photo": null,
   "fov": 35.0,
   "distance": 1.6,
-  "texture": 4096
+  "texture": 4096,
+  "native": null
  },
  "graph": {
   "file": {
@@ -33,7 +34,8 @@
    "class_type": "LoadImage",
    "inputs": {
     "image": "$photo"
-   }
+   },
+   "_if": "photo"
   },
   "pc": {
    "class_type": "CreateCameraInfo",
@@ -65,6 +67,10 @@
     "camera_info": [
      "pc",
      0
+    ],
+    "texture": [
+     "NT",
+     0
     ]
    }
   },
@@ -73,6 +79,24 @@
    "inputs": {
     "images": [
      "pr",
+     0
+    ]
+   }
+  },
+  "am": {
+   "class_type": "MaskToImage",
+   "inputs": {
+    "mask": [
+     "pr",
+     1
+    ]
+   }
+  },
+  "align_mask": {
+   "class_type": "PreviewImage",
+   "inputs": {
+    "images": [
+     "am",
      0
     ]
    }
@@ -86,7 +110,8 @@
     ],
     "expand": -4,
     "tapered_corners": true
-   }
+   },
+   "_if": "photo"
   },
   "pb": {
    "class_type": "BakeTextureFromViews",
@@ -110,7 +135,8 @@
      "gm",
      0
     ]
-   }
+   },
+   "_if": "photo"
   },
   "projected": {
    "class_type": "PreviewImage",
@@ -119,7 +145,8 @@
      "pb",
      0
     ]
-   }
+   },
+   "_if": "photo"
   },
   "ci": {
    "class_type": "MaskToImage",
@@ -128,7 +155,8 @@
      "pb",
      1
     ]
-   }
+   },
+   "_if": "photo"
   },
   "confidence": {
    "class_type": "PreviewImage",
@@ -137,6 +165,14 @@
      "ci",
      0
     ]
+   },
+   "_if": "photo"
+  },
+  "NT": {
+   "_if": "native",
+   "class_type": "LoadImage",
+   "inputs": {
+    "image": "$native"
    }
   }
  }

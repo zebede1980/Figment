@@ -60,10 +60,11 @@ def crop_to_subject(img: Image.Image, pad: int = 24) -> Image.Image:
     return img.crop((max(0, b[0] - pad), max(0, b[1] - pad), min(img.width, b[2] + pad), min(img.height, b[3] + pad)))
 
 
-def square(img: Image.Image, size: int = 1024, pad: float = 1.1, height_share: float | None = None):
+def square(img: Image.Image, size: int | None = 1024, pad: float = 1.1, height_share: float | None = None, alpha: bool = False):
     """Centre the cut-out on a black square, as Pixal3D expects. Returns (image, subject height / square side).
 
-    height_share scales side and back views so the subject is as tall as in the front view."""
+    height_share scales side and back views so the subject is as tall as in the front view. size None keeps the
+    picture's own resolution, within 1024 to 3072. alpha keeps the transparency instead of the black."""
     b = bbox(img)
     if not b:
         raise ValueError("The picture has no visible subject after the cut-out.")
@@ -75,7 +76,9 @@ def square(img: Image.Image, size: int = 1024, pad: float = 1.1, height_share: f
     cx, cy = (b[0] + b[2]) / 2, (b[1] + b[3]) / 2
     layer = Image.new("RGBA", (side, side), (0, 0, 0, 0))
     layer.paste(img, (int(round(side / 2 - cx)), int(round(side / 2 - cy))))
-    return flatten(layer, (0, 0, 0, 255)).resize((size, size), Image.LANCZOS), h / side
+    size = size or min(3072, max(1024, side // 8 * 8))
+    out = layer if alpha else flatten(layer, (0, 0, 0, 255))
+    return out.resize((size, size), Image.LANCZOS), h / side
 
 
 def soft_mask(mask: Image.Image, size, feather: int = 12) -> Image.Image:

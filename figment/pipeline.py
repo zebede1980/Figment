@@ -25,6 +25,7 @@ VIEW_TEXT = {
 }
 MV_FOV = 20.0
 MIN_IOU = 0.85
+BLACK = (0, 0, 0, 255)
 
 
 def pick_seed(p) -> int:
@@ -167,11 +168,16 @@ class Pipeline:
         for i in range(count):
             seed = first + i
             tseed = p["texture_seed"] if p.get("texture_seed") is not None else seed + 1
-            await self.make(job, pid, shot, seed, tseed, opts, p.get("match_colours", True), f"Building model {i + 1}/{count}")
+            await self.make(job, pid, shot, seed, tseed, opts, p.get("match_colours", True), f"Building model {i + 1}/{count}",
+                            delight=p.get("delight", 1.0))
 
     async def stage(self, job, pid, source, views) -> dict:
-        """Everything the 3D model needs from the pictures: squared crops, uploads and the camera they imply."""
-        front, share = images.square(await self.auto_cut(job, self.load(pid, source)))
+        """Everything the 3D model needs from the pictures: squared crops, uploads and the camera they imply.
+
+        Pixal3D takes a 1024 square; the picture projected onto the texture keeps its own resolution and transparency."""
+        cut = await self.auto_cut(job, self.load(pid, source))
+        front, share = images.square(cut)
+        photo, _ = images.square(cut, size=None, alpha=True)
         given = {}
         for v, aid in views.items():
             sq, _ = images.square(await self.auto_cut(job, self.load(pid, aid)), height_share=share)
@@ -183,23 +189,40 @@ class Pipeline:
             out = await self.comfy.run(workflows.fill(self.flow("fov"), source=name), job, "Estimating camera")
             fov = float(out["out"][0])
             dist = 0.5 / math.tan(math.radians(fov) / 2)
-        return {"source": source, "views": views, "front": front, "name": name, "photo": name, "given": given, "fov": fov, "distance": dist}
+        return {"source": source, "views": views, "front": front, "name": name, "photo": photo, "given": given, "fov": fov, "distance": dist}
 
-    async def make(self, job, pid, shot, seed, tseed, opts, match, label, op="build", sharp=False):
+    async def make(self, job, pid, shot, seed, tseed, opts, match, label, op="build", sharp=False, delight=1.0):
         out = await self.comfy.run(
-            workflows.fill(self.flow("build_pixal3d_mv" if shot["given"] else "build_pixal3d"), front=shot["name"], photo=shot["photo"],
+            workflows.fill(self.flow("build_pixal3d_mv" if shot["given"] else "build_pixal3d"), front=shot["name"],
                            fov=shot["fov"], distance=shot["distance"], seed=seed, texture_seed=tseed, **opts, **shot["given"]), job, label)
         glb = next((b for b in out.get("glb", []) if isinstance(b, bytes) and b[:4] == b"glTF"), None)
         if glb is None:
             raise ComfyError("ComfyUI finished but returned no GLB file.")
-        iou = images.silhouette_iou(images.from_bytes(out["align"][0]), shot["front"])
-        matched = False
+        native = colour.base_png(glb)
+        render, rmask = images.from_bytes(out["align"][0]), images.from_bytes(out["align_mask"][0])
+        iou = images.silhouette_iou(render, shot["front"])
+        matched, lit = False, 0.0
         if match and iou >= MIN_IOU:
-            job.message = "Matching colours to the picture"
-            glb, matched = await asyncio.to_thread(match_colours, glb, out["projected"][0], out["confidence"][0])
+            glb, matched, lit = await self.project(job, glb, shot, render, rmask, delight, opts["texture"])
         a = self.store.add(pid, "model", glb, ".glb", op, shot["source"], seed=seed, texture_seed=tseed, views=sorted(shot["views"]),
-                           view_ids=shot["views"], iou=round(iou, 3), colours_matched=matched, sharpened=sharp and matched, **opts)
+                           view_ids=shot["views"], iou=round(iou, 3), colours_matched=matched, sharpened=sharp and matched,
+                           lighting_removed=lit, **opts)
+        self.store.side_file(pid, a["id"], "native.png").write_bytes(native)
         job.assets.append(a["id"])
+
+    async def project(self, job, glb, shot, render, rmask, delight, texture, model=None, base=None):
+        """Put the picture on the model, after taking its painted lighting out. Returns (glb, matched, lighting removed)."""
+        photo, lit = shot["photo"], 0.0
+        if delight:
+            job.message = "Removing painted lighting"
+            photo = await asyncio.to_thread(colour.remove_lighting, photo, render, rmask, delight)
+            lit = delight if photo is not shot["photo"] else 0.0
+        out = await self.comfy.run(workflows.fill(
+            self.flow("project_photo"), model=model or await self.comfy.upload(glb, ".glb"), photo=await self.upload(images.flatten(photo, BLACK)),
+            fov=shot["fov"], distance=shot["distance"], texture=texture), job, "Projecting the picture")
+        job.message = "Matching colours to the picture"
+        glb, matched = await asyncio.to_thread(match_colours, glb, out["projected"][0], out["confidence"][0], base)
+        return glb, matched, lit if matched else 0.0
 
     def views_of(self, pid, model) -> dict:
         """The view pictures a model was built from. Older models only recorded which sides, not which pictures."""
@@ -229,23 +252,34 @@ class Pipeline:
         if not rebuild and not p.get("sharpen"):
             raise ComfyError("Tick at least one kind of upscale.")
         shot = await self.stage(job, pid, model["parent"], self.views_of(pid, model))
+        delight = p.get("delight", 1.0)
         if p.get("sharpen"):
-            shot["photo"] = await self.upload(await self.sharpen(job, shot["name"]))
+            sharp = (await self.sharpen(job, await self.upload(images.flatten(shot["photo"], BLACK)))).convert("RGBA")
+            sharp.putalpha(shot["photo"].getchannel("A").resize(sharp.size, Image.LANCZOS))
+            shot["photo"] = sharp
         if rebuild:
             opts = {"resolution": rebuild, "faces": p.get("faces", 700000), "texture": 4096}
-            return await self.make(job, pid, shot, info["seed"], info["texture_seed"], opts, True, f"Rebuilding at {rebuild}", "upscale", bool(p.get("sharpen")))
+            return await self.make(job, pid, shot, info["seed"], info["texture_seed"], opts, True, f"Rebuilding at {rebuild}", "upscale",
+                                   bool(p.get("sharpen")), delight)
         glb = self.store.path(pid, model["id"]).read_bytes()
-        out = await self.comfy.run(workflows.fill(self.flow("project_photo"), model=await self.comfy.upload(glb, ".glb"), photo=shot["photo"],
-                                                  fov=shot["fov"], distance=shot["distance"]), job, "Projecting the sharpened picture")
-        iou = images.silhouette_iou(images.from_bytes(out["align"][0]), shot["front"])
+        # Models from before December 2026 have no copy of their own texture, so their painted lighting stays.
+        native = self.store.side_file(pid, model["id"], "native.png")
+        native = native.read_bytes() if native.exists() else None
+        name = await self.comfy.upload(glb, ".glb")
+        out = await self.comfy.run(workflows.fill(self.flow("project_photo"), model=name, native=native and await self.comfy.upload(native),
+                                                  fov=shot["fov"], distance=shot["distance"]), job, "Lining the model up with its picture")
+        render, rmask = images.from_bytes(out["align"][0]), images.from_bytes(out["align_mask"][0])
+        iou = images.silhouette_iou(render, shot["front"])
         if iou < MIN_IOU:
             raise ComfyError(f"The model's outline only matches its picture {iou:.0%}, so sharpening would smear. Rebuild it instead.")
-        job.message = "Writing the sharper texture"
-        glb, done = await asyncio.to_thread(match_colours, glb, out["projected"][0], out["confidence"][0])
+        glb, done, lit = await self.project(job, glb, shot, render, rmask, delight if native else 0.0, 4096, name,
+                                            native and images.from_bytes(native).convert("RGB"))
         if not done:
             raise ComfyError("The picture did not cover enough of the model to sharpen it.")
-        a = self.store.add(pid, "model", glb, ".glb", "upscale", model["parent"],
-                           **{**info, "iou": round(iou, 3), "colours_matched": True, "sharpened": True, "texture": 4096, "view_ids": shot["views"]})
+        a = self.store.add(pid, "model", glb, ".glb", "upscale", model["parent"], **{
+            **info, "iou": round(iou, 3), "colours_matched": True, "sharpened": True, "texture": 4096, "view_ids": shot["views"], "lighting_removed": lit})
+        if native:
+            self.store.side_file(pid, a["id"], "native.png").write_bytes(native)
         job.assets.append(a["id"])
 
     async def print(self, job, pid, p):
@@ -260,11 +294,12 @@ class Pipeline:
         job.assets.append(a["id"])
 
 
-def match_colours(glb: bytes, projected: bytes, confidence: bytes) -> tuple[bytes, bool]:
+def match_colours(glb: bytes, projected: bytes, confidence: bytes, base: Image.Image | None = None) -> tuple[bytes, bool]:
+    """base: the texture unseen parts start from; the GLB's own when None."""
     with tempfile.TemporaryDirectory() as d:
         src, dst = Path(d) / "in.glb", Path(d) / "out.glb"
         src.write_bytes(glb)
-        photo, base = images.from_bytes(projected).convert("RGB"), colour.get_base(src)
+        photo, base = images.from_bytes(projected).convert("RGB"), base or colour.get_base(src)
         if photo.width > base.width:
             base = base.resize(photo.size, Image.LANCZOS)
         img, seen = colour.transfer(base, photo, images.from_bytes(confidence))

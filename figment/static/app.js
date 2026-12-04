@@ -153,6 +153,7 @@ function describe(a) {
     bits.push(`${i.resolution} detail`, i.views?.length ? `views: front, ${i.views.join(', ')}` : 'one picture');
     if (i.sharpened) bits.push('sharpened');
     bits.push(i.colours_matched ? 'colours matched' : 'colours not matched', `outline match ${Math.round(i.iou * 100)}%`);
+    if (i.lighting_removed) bits.push(i.lighting_removed < 1 ? 'half the painted lighting removed' : 'painted lighting removed');
   }
   if (i.seed !== undefined) bits.push('seed ' + i.seed);
   return bits.join(' · ');
@@ -312,6 +313,7 @@ function readForm(f) {
       for (const k of ['base', 'thicken', 'fill']) body[k] = f[k].checked;
     } else {
       body.sharpen = f.sharpen.checked;
+      body.delight = Number(f.delight.value);
       ['rebuild', 'faces'].forEach(num);
       if (!body.sharpen && !body.rebuild) throw new Error('Tick Sharpen, choose a rebuild, or both.');
     }
@@ -334,6 +336,7 @@ function readForm(f) {
   } else if (body.op === 'build') {
     ['resolution', 'texture', 'faces', 'count'].forEach(num);
     body.match_colours = f.match_colours.checked;
+    body.delight = Number(f.delight.value);
     for (const v of ['left', 'back', 'right']) if (state.slots[v]) body[v] = state.slots[v];
   }
   return body;

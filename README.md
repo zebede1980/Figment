@@ -26,10 +26,12 @@ Behind a reverse proxy: copy `compose.override.example.yaml` to `compose.overrid
 - `workflows/*.json`: ComfyUI API graphs. `"$name"` is filled by the app; a node with `"_if": "name"` is dropped when
   that parameter is empty. A new `"stage": "generate"` file appears in the model list on restart. Other stages are
   picked by id in `pipeline.py`.
-- `figment/pipeline.py`: the operations. `colour.py`: projects the source picture's colours back onto the model.
+- `figment/pipeline.py`: the operations. `colour.py`: takes the painted light and shadow out of the source picture
+  (Pixal3D's own texture is nearly free of it) and puts the picture's colours and detail back onto the model.
 - `figment/printing.py`: GLB to STL in mm, optional base, and the thin-part check. `fixes.py`: thicken and fill.
 - `figment/static/lighting.js`: lighting panel and presets; `viewer.js` draws them.
-- `data/`: projects, pictures, models and print files.
+- `data/`: projects, pictures, models and print files. `<model>.native.png` is the model's texture as Pixal3D made it,
+  so later sharpening can remove lighting too.
 
 Pictures pass through ComfyUI's temp folder. ComfyUI also keeps a copy of each GLB in `output/figment`.
 The login's hash and sessions are in `data/auth.json`.

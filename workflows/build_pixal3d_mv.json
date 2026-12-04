@@ -569,6 +569,24 @@
     ]
    }
   },
+  "am": {
+   "class_type": "MaskToImage",
+   "inputs": {
+    "mask": [
+     "pr",
+     1
+    ]
+   }
+  },
+  "align_mask": {
+   "class_type": "PreviewImage",
+   "inputs": {
+    "images": [
+     "am",
+     0
+    ]
+   }
+  },
   "gm": {
    "class_type": "GrowMask",
    "inputs": {
@@ -578,7 +596,8 @@
     ],
     "expand": -4,
     "tapered_corners": true
-   }
+   },
+   "_if": "photo"
   },
   "pb": {
    "class_type": "BakeTextureFromViews",
@@ -602,7 +621,8 @@
      "gm",
      0
     ]
-   }
+   },
+   "_if": "photo"
   },
   "projected": {
    "class_type": "PreviewImage",
@@ -611,7 +631,8 @@
      "pb",
      0
     ]
-   }
+   },
+   "_if": "photo"
   },
   "ci": {
    "class_type": "MaskToImage",
@@ -620,7 +641,8 @@
      "pb",
      1
     ]
-   }
+   },
+   "_if": "photo"
   },
   "confidence": {
    "class_type": "PreviewImage",
@@ -629,13 +651,15 @@
      "ci",
      0
     ]
-   }
+   },
+   "_if": "photo"
   },
   "PH": {
    "class_type": "LoadImage",
    "inputs": {
     "image": "$photo"
-   }
+   },
+   "_if": "photo"
   }
  }
 }
